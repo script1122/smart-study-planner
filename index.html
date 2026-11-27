@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مساعد المذاكرة الذكي - MVP</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-light: #263349;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --green: #10b981;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --border: #334155;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 680px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.5rem;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    /* شريط التنقل بين الشاشات الثلاث */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 10px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.88rem;
+      transition: 0.2s;
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .screen {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    h2 {
+      margin-top: 0;
+      font-size: 1.15rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.9rem;
+      margin-bottom: 6px;
+      color: #e2e8f0;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.95rem;
+      margin-bottom: 12px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 560px) {
+      .grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      margin-top: 8px;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background: var(--card-light);
+      color: var(--text);
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+
+    .btn-success {
+      background: var(--green);
+      color: #fff;
+    }
+
+    .task-item {
+      background: var(--card-light);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .task-item.done {
+      opacity: 0.55;
+      text-decoration: line-through;
+    }
+
+    .task-meta {
+      font-size: 0.83rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .badge {
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .badge-high { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .badge-med { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .badge-low { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+
+    .delete-btn {
+      background: transparent;
+      border: 1px solid #ef4444;
+      color: #fca5a5;
+      border-radius: 6px;
+      padding: 4px 8px;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+
+    /* بطاقة حكم اليوم */
+    .verdict-box {
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      text-align: center;
+      border: 1px solid transparent;
+    }
+
+    .verdict-rest {
+      background: rgba(16, 185, 129, 0.15);
+      border-color: var(--green);
+      color: #6ee7b7;
+    }
+
+    .verdict-partial {
+      background: rgba(245, 158, 11, 0.15);
+      border-color: var(--yellow);
+      color: #fcd34d;
+    }
+
+    .verdict-danger {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: var(--red);
+      color: #fca5a5;
+    }
+
+    .verdict-title {
+      font-size: 1.3rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .stat-card {
+      background: var(--bg);
+      padding: 12px;
+      border-radius: 10px;
+      text-align: center;
+      border: 1px solid var(--border);
+    }
+
+    .stat-num {
+      font-size: 1.3rem;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .stat-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .focus-card {
+      background: var(--bg);
+      border: 1px solid var(--primary);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 14px;
+      text-align: center;
+    }
+
+    .empty-msg {
+      text-align: center;
+      color: var(--muted);
+      padding: 16px 0;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>مساعد المذاكرة الذكي (MVP)</h1>
+      <p>رتّب أولوياتك واعرف فوراً: هل تقدر تاخد راحة النهاردة ولا لأ؟</p>
+    </header>
+
+    <!-- أزرار التنقل بين الشاشات الثلاث -->
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchScreen(1)">1. إدخال اليوم</button>
+      <button class="tab-btn" onclick="switchScreen(2)">2. حكم اليوم والأولوية</button>
+      <button class="tab-btn" onclick="switchScreen(3)">3. شاشة التنفيذ</button>
+    </div>
+
+    <!-- الشاشة 1: إدخال البيانات اليومية -->
+    <section id="screen-1" class="screen active">
+      <h2>الشاشة 1: بيانات يومك ومهامك</h2>
+
+      <label for="availableHours">كم ساعة صافية متاحة للمذاكرة النهاردة (بعد المحاضرات)؟</label>
+      <input type="number" id="availableHours" min="0" max="18" step="0.5" value="4" />
+
+      <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);">
+        <label>أضف مادة أو مهمة متراكمة / مراجعة:</label>
+        <div class="grid-3">
+          <input type="text" id="taskName" placeholder="اسم المادة (مثال: تشريح)" />
+          <input type="number" id="daysLeft" min="0" max="60" placeholder="أيام متبقية (0=اليوم)" />
+          <input type="number" id="hoursNeeded" min="0.5" max="30" step="0.5" placeholder="ساعات مطلوبة" />
+        </div>
+        <button class="btn btn-secondary" onclick="addTask()">+ إضافة للقائمة</button>
+      </div>
+
+      <div id="inputTaskList"></div>
+
+      <button class="btn btn-primary" onclick="calculateAndGo()">احسب ورتّب اليوم الآن</button>
+    </section>
+
+    <!-- الشاشة 2: حكم اليوم والترتيب بالأولوية -->
+    <section id="screen-2" class="screen">
+      <h2>الشاشة 2: حكم اليوم والترتيب بالأولوية</h2>
+
+      <div id="verdictBox" class="verdict-box verdict-rest">
+        <div id="verdictTitle" class="verdict-title">اضغط "احسب ورتّب اليوم" أولاً</div>
+        <div id="verdictDesc" style="font-size: 0.92rem;">أدخل موادك وساعاتك المتاحة في الشاشة الأولى.</div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-card">
+          <div id="statRequired" class="stat-num">0 س</div>
+          <div class="stat-label">إجمالي الساعات المطلوبة المتبقية</div>
+        </div>
+        <div class="stat-card">
+          <div id="statAvailable" class="stat-num">4 س</div>
+          <div class="stat-label">الساعات المتاحة اليوم</div>
+        </div>
+      </div>
+
+      <h3 style="font-size: 1rem; margin-bottom: 10px;">المهام مرتبة من الأعلى أولوية للأقل:</h3>
+      <div id="priorityList"></div>
+
+      <button class="btn btn-primary" onclick="switchScreen(3)">ابدأ التنفيذ الآن ←</button>
+    </section>
+
+    <!-- الشاشة 3: شاشة التنفيذ والمتابعة -->
+    <section id="screen-3" class="screen">
+      <h2>الشاشة 3: وضع التركيز والتنفيذ</h2>
+
+      <div id="focusArea"></div>
+
+      <button class="btn btn-secondary" onclick="switchScreen(1)">تعديل بيانات اليوم</button>
+    </section>
+  </div>
+
+  <script>
+    // بيانات تجريبية جاهزة عشان تقدر تجرب الصفحة فوراً وتعدل عليها
+    let tasks = [
+      { id: 1, name: "مراجعة محاضرة النهاردة", daysLeft: 0, hours: 1.5, done: false },
+      { id: 2, name: "تراكم تشريح (الجمجمة)", daysLeft: 2, hours: 3, done: false },
+      { id: 3, name: "أساسيات تمريض", daysLeft: 7, hours: 2, done: false }
+    ];
+
+    function switchScreen(num) {
+      document.querySelectorAll(".screen").forEach((el, idx) => {
+        el.classList.toggle("active", idx + 1 === num);
+      });
+      document.querySelectorAll(".tab-btn").forEach((el, idx) => {
+        el.classList.toggle("active", idx + 1 === num);
+      });
+      if (num === 2 || num === 3) {
+        updateCalculations();
+      }
+    }
+
+    function addTask() {
+      const name = document.getElementById("taskName").value.trim();
+      const daysVal = document.getElementById("daysLeft").value;
+      const hoursVal = document.getElementById("hoursNeeded").value;
+
+      if (!name || daysVal === "" || hoursVal === "") {
+        alert("من فضلك اكتب اسم المادة، الأيام المتبقية، والساعات المطلوبة.");
+        return;
+      }
+
+      tasks.push({
+        id: Date.now(),
+        name: name,
+        daysLeft: Math.max(0, parseInt(daysVal, 10)),
+        hours: Math.max(0.5, parseFloat(hoursVal)),
+        done: false
+      });
+
+      document.getElementById("taskName").value = "";
+      document.getElementById("daysLeft").value = "";
+      document.getElementById("hoursNeeded").value = "";
+
+      renderInputList();
+    }
+
+    function deleteTask(id) {
+      tasks = tasks.filter(t => t.id !== id);
+      renderInputList();
+      updateCalculations();
+    }
+
+    function toggleDone(id) {
+      const task = tasks.find(t => t.id === id);
+      if (task) {
+        task.done = !task.done;
+      }
+      renderInputList();
+      updateCalculations();
+    }
+
+    function getPriorityScore(task) {
+      // معادلة أولوية بسيطة: كلما قلّت الأيام المتبقية وزادت الساعات، ارتفعت الأولوية
+      const urgency = task.daysLeft === 0 ? 100 : (30 / task.daysLeft);
+      return urgency + (task.hours * 2);
+    }
+
+    function renderInputList() {
+      const container = document.getElementById("inputTaskList");
+      if (tasks.length === 0) {
+        container.innerHTML = `<div class="empty-msg">لا توجد مهام مضافة حالياً. أضف أول مادة فوق.</div>`;
+        return;
+      }
+
+      container.innerHTML = tasks.map(t => `
+        <div class="task-item ${t.done ? "done" : ""}">
+          <div>
+            <strong>${t.name}</strong>
+            <div class="task-meta">
+              ${t.daysLeft === 0 ? "مطلوب اليوم" : `باقي ${t.daysLeft} يوم`} • ${t.hours} ساعة
+            </div>
+          </div>
+          <button class="delete-btn" onclick="deleteTask(${t.id})">حذف</button>
+        </div>
+      `).join("");
+    }
+
+    function calculateAndGo() {
+      updateCalculations();
+      switchScreen(2);
+    }
+
+    function updateCalculations() {
+      const available = Math.max(0, parseFloat(document.getElementById("availableHours").value) || 0);
+      const pendingTasks = tasks.filter(t => !t.done);
+      const totalRequired = pendingTasks.reduce((sum, t) => sum + t.hours, 0);
+
+      // حساب الضغط اليومي الفعلي (مجموع الساعات المطلوبة مقسومة على الأيام المتبقية لكل مهمة)
+      let dailyPressure = 0;
+      let hasUrgentToday = false;
+
+      pendingTasks.forEach(t => {
+        const effectiveDays = t.daysLeft === 0 ? 1 : t.daysLeft;
+        dailyPressure += t.hours / effectiveDays;
+        if (t.daysLeft <= 1) hasUrgentToday = true;
+      });
+
+      document.getElementById("statRequired").textContent = `${totalRequired} س`;
+      document.getElementById("statAvailable").textContent = `${available} س`;
+
+      const verdictBox = document.getElementById("verdictBox");
+      const verdictTitle = document.getElementById("verdictTitle");
+      const verdictDesc = document.getElementById("verdictDesc");
+
+      verdictBox.className = "verdict-box";
+
+      if (pendingTasks.length === 0 || (dailyPressure <= available * 0.45 && !hasUrgentToday)) {
+        verdictBox.classList.add("verdict-rest");
+        verdictTitle.textContent = "تقدر تاخد راحة النهاردة";
+        verdictDesc.textContent = "الضغط منخفض جداً والوقت المتاح كافٍ قبل مواعيدك. افصل براحتك أو ذاكر حاجة خفيفة.";
+      } else if (dailyPressure <= available && !hasUrgentToday) {
+        verdictBox.classList.add("verdict-partial");
+        verdictTitle.textContent = "راحة جزئية (بعد إنجاز المهمة الأولى)";
+        verdictDesc.textContent = `محتاج تخلص حوالي ${dailyPressure.toFixed(1)} ساعة النهاردة عشان تفضل في الأمان، وبعدها تقدر تاخد راحة.`;
+      } else {
+        verdictBox.classList.add("verdict-danger");
+        verdictTitle.textContent = "ممنوع تضييع اليوم!";
+        verdictDesc.textContent = "عندك امتحان قريب أو ضغط متراكم أعلى من المتاح؛ تأجيل النهاردة هيعمل أزمة بكرة.";
+      }
+
+      // ترتيب المهام حسب الأولوية
+      const sorted = [...tasks].sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        return getPriorityScore(b) - getPriorityScore(a);
+      });
+
+      const priorityList = document.getElementById("priorityList");
+      if (sorted.length === 0) {
+        priorityList.innerHTML = `<div class="empty-msg">أضف مهام من الشاشة الأولى لعرض الترتيب.</div>`;
+      } else {
+        priorityList.innerHTML = sorted.map((t, index) => {
+          let badgeClass = "badge-low";
+          let badgeText = "أولوية عادية";
+          if (t.daysLeft <= 1) {
+            badgeClass = "badge-high";
+            badgeText = "عاجل جداً";
+          } else if (t.daysLeft <= 3 || t.hours >= 3) {
+            badgeClass = "badge-med";
+            badgeText = "أولوية متوسطة";
+          }
+
+          return `
+            <div class="task-item ${t.done ? "done" : ""}">
+              <div>
+                <strong>#${index + 1} - ${t.name}</strong>
+                <div class="task-meta">
+                  ${t.daysLeft === 0 ? "اليوم" : `باقي ${t.daysLeft} يوم`} • المدة: ${t.hours} ساعة
+                </div>
+              </div>
+              <span class="badge ${badgeClass}">${t.done ? "تم الإنجاز" : badgeText}</span>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // تحديث الشاشة 3 (شاشة التنفيذ)
+      const focusArea = document.getElementById("focusArea");
+      const nextTask = sorted.find(t => !t.done);
+
+      if (!nextTask) {
+        focusArea.innerHTML = `
+          <div class="focus-card">
+            <h3 style="color: var(--green); margin-top: 0;">عاش! خلصت كل مهامك المجدولة</h3>
+            <p style="color: var(--muted);">تقدر تاخد راحتك دلوقتي أو ترجع تضيف مهام جديدة.</p>
+          </div>
+        `;
+      } else {
+        focusArea.innerHTML = `
+          <div class="focus-card">
+            <div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 6px;">المهمة ذات الأولوية القصوى حالياً:</div>
+            <h3 style="font-size: 1.35rem; margin: 0 0 8px;">${nextTask.name}</h3>
+            <p style="color: #cbd5e1; margin: 0 0 16px;">
+              الوقت المقدر: <strong>${nextTask.hours} ساعة</strong> | الموعد: <strong>${nextTask.daysLeft === 0 ? "النهاردة" : `باقي ${nextTask.daysLeft} يوم`}</strong>
+            </p>
+            <button class="btn btn-success" onclick="toggleDone(${nextTask.id})">✓ تم إنجاز المهمة</button>
+          </div>
+        `;
+      }
+    }
+
+    // تشغيل أولي بالبيانات التجريبية
+    renderInputList();
+    updateCalculations();
+  </script>
+</body>
+</html>
