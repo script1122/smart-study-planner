@@ -443,8 +443,15 @@
 
         <!-- قائمة مهام الطالب -->
         <div class="mt-5 pt-4 border-t border-slate-800">
-          <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center justify-between mb-2">
             <h3 class="text-sm font-extrabold text-slate-200">التزاماتك المضافة (<span id="realTasksCount">0</span>)</h3>
+            <span id="dailyTasksProgressLabel" class="text-[11px] font-extrabold text-emerald-400"></span>
+          </div>
+          <!-- شريط الإنجاز البصري لليوم -->
+          <div id="dailyTasksProgressWrap" class="hidden mb-3">
+            <div class="w-full h-2 bg-[#090d16] rounded-full overflow-hidden border border-slate-800">
+              <div id="dailyTasksProgressBar" class="h-full bg-gradient-to-l from-emerald-400 to-blue-500 smooth-bar" style="width: 0%"></div>
+            </div>
           </div>
           <div id="realTasksListContainer"></div>
         </div>
@@ -608,22 +615,25 @@
           <span class="text-[11px] font-black text-emerald-400">● مراقبة حية • loop-app-35825</span>
           <h2 class="text-lg font-black text-white">لوحة تحكم الأدمن</h2>
         </div>
-        <button type="button" onclick="closeAdminDashboard()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-extrabold text-slate-200">إغلاق ×</button>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="window.refreshAdminUsersView && window.refreshAdminUsersView()" title="تحديث القائمة" class="px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-xs font-extrabold text-blue-200">↻ تحديث</button>
+          <button type="button" onclick="closeAdminDashboard()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-extrabold text-slate-200">إغلاق ×</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="p-3.5 rounded-2xl bg-[#111827] border border-emerald-500/35">
+          <span class="text-[11px] font-bold text-emerald-300 block">🟢 متصلون الآن</span>
+          <span id="adminOnlineCount" class="text-2xl font-black text-white mt-0.5 block">0</span>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-[#111827] border border-slate-800">
+          <span class="text-[11px] font-bold text-slate-400 block">👥 إجمالي المسجلين</span>
+          <span id="adminTotalUsersCount" class="text-2xl font-black text-white mt-0.5 block">0</span>
+        </div>
       </div>
 
       <div id="adminCloudStatusBanner" class="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
-        جاري الاتصال بقاعدة البيانات...
-      </div>
-
-      <div class="grid grid-cols-2 gap-3">
-        <div class="p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-500/40">
-          <span class="text-[11px] text-emerald-300 font-bold block">متصل الآن (آخر دقيقتين)</span>
-          <span id="adminOnlineCount" class="text-2xl font-black text-white">0</span>
-        </div>
-        <div class="p-3.5 rounded-2xl bg-[#111827] border border-slate-800">
-          <span class="text-[11px] text-slate-400 font-bold block">إجمالي المستخدمين</span>
-          <span id="adminTotalUsersCount" class="text-2xl font-black text-blue-400">0</span>
-        </div>
+        جاري التحقق من الاتصال السحابي...
       </div>
 
       <div id="adminUsersListContainer" class="space-y-2.5">
@@ -790,11 +800,13 @@
       remainingSeconds: 0,
       initialSeconds: 0,
       isRunning: false,
+      targetEndTimeMs: null,
       intervalId: null,
       inBreak: false,
       breakRemainingSeconds: 600,
       breakInitialSeconds: 600,
       breakRunning: false,
+      breakTargetEndTimeMs: null,
       breakIntervalId: null
     };
 
@@ -802,12 +814,61 @@
     let secretLogoTapCount = 0;
     let secretLogoTapTimer = null;
 
+    function persistTimerState() {
+      try {
+        localStorage.setItem(STORAGE_KEY + '_timer', JSON.stringify({
+          taskId: timerState.taskId,
+          remainingSeconds: timerState.remainingSeconds,
+          initialSeconds: timerState.initialSeconds,
+          isRunning: timerState.isRunning,
+          targetEndTimeMs: timerState.targetEndTimeMs,
+          inBreak: timerState.inBreak,
+          breakRemainingSeconds: timerState.breakRemainingSeconds,
+          breakInitialSeconds: timerState.breakInitialSeconds,
+          breakRunning: timerState.breakRunning,
+          breakTargetEndTimeMs: timerState.breakTargetEndTimeMs
+        }));
+      } catch (e) {
+        console.warn('Timer save error', e);
+      }
+    }
+
+    function restoreTimerState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY + '_timer');
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (!saved || typeof saved !== 'object') return;
+
+        timerState.taskId = saved.taskId || null;
+        timerState.remainingSeconds = Number(saved.remainingSeconds) || 0;
+        timerState.initialSeconds = Number(saved.initialSeconds) || 0;
+        timerState.isRunning = Boolean(saved.isRunning);
+        timerState.targetEndTimeMs = Number(saved.targetEndTimeMs) || null;
+        timerState.inBreak = Boolean(saved.inBreak);
+        timerState.breakRemainingSeconds = Number(saved.breakRemainingSeconds) || 600;
+        timerState.breakInitialSeconds = Number(saved.breakInitialSeconds) || 600;
+        timerState.breakRunning = Boolean(saved.breakRunning);
+        timerState.breakTargetEndTimeMs = Number(saved.breakTargetEndTimeMs) || null;
+
+        reconcileTimerFromClock(false);
+        if (timerState.isRunning && !timerState.inBreak) {
+          startTimer();
+        } else if (timerState.inBreak && timerState.breakRunning) {
+          resumeBreakInterval();
+        }
+      } catch (e) {
+        console.warn('Timer restore error', e);
+      }
+    }
+
     function saveState() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {
         console.warn('Storage save error', e);
       }
+      persistTimerState();
       if (typeof window.syncUserPresenceToCloud === 'function') {
         window.syncUserPresenceToCloud();
       }
@@ -2130,9 +2191,25 @@
       const container = document.getElementById('realTasksListContainer');
       const countEl = document.getElementById('realTasksCount');
       const proceedWrap = document.getElementById('proceedToVerdictWrap');
+      const progWrap = document.getElementById('dailyTasksProgressWrap');
+      const progBar = document.getElementById('dailyTasksProgressBar');
+      const progLabel = document.getElementById('dailyTasksProgressLabel');
 
       countEl.textContent = state.tasks.length;
       proceedWrap.classList.toggle('hidden', state.tasks.length === 0);
+
+      if (state.tasks.length > 0 && progWrap && progBar && progLabel) {
+        const doneCount = state.tasks.filter(t => t.done).length;
+        const pct = Math.round((doneCount / state.tasks.length) * 100);
+        const totalHrs = Math.round(state.tasks.reduce((s, t) => s + t.adjustedHours, 0) * 10) / 10;
+        const doneHrs = Math.round(state.tasks.reduce((s, t) => s + (t.done ? t.adjustedHours : (t.completedHours || 0)), 0) * 10) / 10;
+        progWrap.classList.remove('hidden');
+        progBar.style.width = `${pct}%`;
+        progLabel.textContent = `الإنجاز: ${pct}% (${doneCount}/${state.tasks.length} مهام • ${doneHrs}/${totalHrs} س)`;
+      } else if (progWrap && progLabel) {
+        progWrap.classList.add('hidden');
+        progLabel.textContent = '';
+      }
 
       if (state.tasks.length === 0) {
         container.innerHTML = `
@@ -2192,8 +2269,10 @@
       const container = document.getElementById('verdictContentContainer');
       const netFree = getNetFreeHours();
       const healthyCap = getHealthyCapacityHours();
-      const totalPlanned = Math.round(state.tasks.reduce((s, t) => s + (t.done ? 0 : t.adjustedHours), 0) * 2) / 2;
+      const pendingTasks = state.tasks.filter(t => !t.done);
+      const totalPlanned = Math.round(pendingTasks.reduce((s, t) => s + t.adjustedHours, 0) * 2) / 2;
       const completedCount = state.tasks.filter(t => t.done).length;
+      const allTasksDone = state.tasks.length > 0 && pendingTasks.length === 0;
 
       const actualToday = getActualTodayArabic();
       const isActualToday = state.selectedDay === actualToday;
@@ -2201,13 +2280,36 @@
       const minsLeftBeforeSleep = isActualToday ? getRemainingMinutesBeforeSleep() : Math.round(netFree * 60);
       const studyWin = getDayActiveStudyWindowInfo(state.selectedDay);
       const tomorrowInfo = getTomorrowImportantSubjects(state.selectedDay);
-      const hasExamTomorrow = tomorrowInfo.exams.length > 0 || state.tasks.some(t => !t.done && t.daysLeft !== null && t.daysLeft <= 1);
+
+      // تحديد مواد امتحان الغد وهل أتمّ الطالب مذاكرتها كلها أم لا
+      const tomorrowExamSubjects = new Set(tomorrowInfo.exams);
+      state.tasks.forEach(t => {
+        if (t.daysLeft === 1 && t.subject) {
+          tomorrowExamSubjects.add(t.subject);
+        }
+      });
+      const hasExamTomorrow = tomorrowExamSubjects.size > 0;
+      const pendingTomorrowExamTasks = pendingTasks.filter(t => tomorrowExamSubjects.has(t.subject) || (t.daysLeft !== null && t.daysLeft <= 1));
+      const doneTomorrowExamTasks = state.tasks.filter(t => t.done && (tomorrowExamSubjects.has(t.subject) || (t.daysLeft !== null && t.daysLeft <= 1)));
+      const finishedTomorrowExamSubject = hasExamTomorrow && pendingTomorrowExamTasks.length === 0 && doneTomorrowExamTasks.length > 0;
 
       let verdictTone = 'emerald';
       let verdictHeadline = '';
       let verdictMessage = '';
 
-      if (isActualToday && minsLeftBeforeSleep > 0 && minsLeftBeforeSleep <= 90) {
+      if (allTasksDone) {
+        verdictTone = 'emerald';
+        verdictHeadline = 'عاش يا بطل! خلصت كل اللي عليك النهاردة ✓';
+        verdictMessage = hasExamTomorrow
+          ? `أتممت جميع مهامك بنجاح بما فيها مادة امتحان بكرة (${Array.from(tomorrowExamSubjects).join('، ')}). تقدر تنام دلوقتي وتستريح وأنت مطمّن!`
+          : `أنجزت كل التزاماتك المحددة لليوم بالكامل. استمتع بباقي وقتك ونام في ميعادك ببال مرتاح.`;
+      } else if (isActualToday && minsLeftBeforeSleep <= 90 && finishedTomorrowExamSubject) {
+        const examSubsStr = Array.from(tomorrowExamSubjects).join('، ');
+        const otherPendingStr = pendingTasks.map(t => t.subject).slice(0, 3).join('، ');
+        verdictTone = 'emerald';
+        verdictHeadline = 'خلصت مادة امتحان بكرة — تقدر تنام وتكمل الباقي بعدين';
+        verdictMessage = `ممتاز! أنت خلصت مذاكرة مادة امتحان بكرة (${examSubsStr}) ووقت نومك (${formatDecimalHourToArabic(parseTimeToDecimalHours(state.budget.sleepTime, 23))}) قرب أو جه. تقدر تنام دلوقتي عشان تركز في الامتحان وتكمل باقي المواد (${otherPendingStr}) بعدين.`;
+      } else if (isActualToday && minsLeftBeforeSleep > 0 && minsLeftBeforeSleep <= 90) {
         const hrsText = minsLeftBeforeSleep >= 60 ? 'ساعة واحدة بس' : `${minsLeftBeforeSleep} دقيقة بس`;
         const importantTomorrowList = Array.from(new Set([...tomorrowInfo.exams, ...tomorrowInfo.inst, ...tomorrowInfo.lessons]));
         const importantSample = importantTomorrowList.length > 0
@@ -2223,6 +2325,14 @@
           verdictHeadline = `كده معاك ${hrsText} بس وتنام`;
           verdictMessage = `أنصحك تركز على المهم بس (لو فيه امتحان بكرة أو مادة عليك بكرة في ${state.profile.institutionType === 'university' ? 'الجامعة' : 'المدرسة'} أو الدرس${importantSample}) وتسيب الباقي لبكرة.`;
         }
+      } else if (isActualToday && minsLeftBeforeSleep === 0 && pendingTasks.length > 0) {
+        verdictTone = finishedTomorrowExamSubject ? 'emerald' : 'amber';
+        verdictHeadline = finishedTomorrowExamSubject
+          ? 'وقت النوم جه — خلصت مادة امتحان بكرة وتقدر تنام'
+          : 'وقت نومك جه — تقدر تنام وتكمل الباقي بكرة';
+        verdictMessage = hasExamTomorrow && !finishedTomorrowExamSubject
+          ? `ميعاد نومك (${formatDecimalHourToArabic(parseTimeToDecimalHours(state.budget.sleepTime, 23))}) جه ولسه مادة امتحان بكرة (${Array.from(tomorrowExamSubjects).join('، ')}) ما خلصتش؛ راجع أهم نقاطها سريعاً ونام عشان تركيزك بكرة.`
+          : `أنجزت الجزء الأهم لليوم وميعاد نومك جه؛ نام دلوقتي وخد كفايتك من الراحة وكمل باقي المهام بعدين.`;
       } else if (isActualToday && studyWin.hasAny && nowDec >= studyWin.earliestStart && nowDec < studyWin.latestEnd && completedCount === 0) {
         verdictTone = 'blue';
         verdictHeadline = 'لسه معاك وقت الجو بعد الدراسة';
@@ -2233,8 +2343,8 @@
         verdictMessage = `صافي وقتك المتاح هو ${netFree} ساعة (السعة الصحية ${healthyCap} ساعة). ارجع لإعداد اليوم وأضف مهامك.`;
       } else if (totalPlanned > netFree) {
         verdictTone = 'rose';
-        verdictHeadline = hasExamTomorrow ? 'الجدول مضغوط لكن امتحانك بكرة أولوية!' : 'الخطة أكبر من صافي وقتك المتاح';
-        verdictMessage = hasExamTomorrow
+        verdictHeadline = (hasExamTomorrow && !finishedTomorrowExamSubject) ? 'الجدول مضغوط لكن امتحانك بكرة أولوية!' : 'الخطة أكبر من صافي وقتك المتاح';
+        verdictMessage = (hasExamTomorrow && !finishedTomorrowExamSubject)
           ? `المطلوب ${totalPlanned} ساعة بينما المتاح ${netFree} ساعة. خلص مادة امتحان بكرة أولاً وأجّل غير العاجل.`
           : `المطلوب ${totalPlanned} ساعة والمتاح ${netFree} ساعة فقط. يفضل ترحيل ${Math.round((totalPlanned - healthyCap) * 2) / 2} ساعة لتفادي الإرهاق.`;
       } else if (totalPlanned > healthyCap) {
@@ -2255,6 +2365,16 @@
         slate:   'bg-[#111827] border-slate-800 text-slate-200'
       };
 
+      const importantTomorrowSet = new Set([...tomorrowInfo.exams, ...tomorrowInfo.inst, ...tomorrowInfo.lessons]);
+      const deferrableTasks = pendingTasks.filter(t => {
+        const isExamUrgent = t.daysLeft !== null && t.daysLeft <= 1;
+        const isTomorrowSub = importantTomorrowSet.has(t.subject);
+        return !isExamUrgent && !isTomorrowSub;
+      });
+      const showDeferNonUrgentBtn = !allTasksDone && deferrableTasks.length > 0 && (
+        (isActualToday && minsLeftBeforeSleep <= 90) || totalPlanned > healthyCap
+      );
+
       const orderedTasks = [...state.tasks].sort((a, b) => {
         if (a.done !== b.done) return a.done ? 1 : -1;
         const aEx = a.daysLeft !== null ? a.daysLeft : 99;
@@ -2271,12 +2391,29 @@
           </div>
           <h2 class="text-xl sm:text-2xl font-black text-white mb-1.5">${escapeHtml(verdictHeadline)}</h2>
           <p class="text-xs sm:text-sm leading-relaxed opacity-95">${escapeHtml(verdictMessage)}</p>
+
+          ${showDeferNonUrgentBtn ? `
+            <div class="mt-4 pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] opacity-90">يمكن ترحيل (${deferrableTasks.length}) مهام غير عاجلة تلقائياً والتركيز على الأهم الآن:</span>
+              <button type="button" onclick="deferNonUrgentTasksForTomorrow()" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-extrabold text-xs transition border border-white/25 shrink-0">
+                ⏭️ ترحيل غير العاجل لبكرة تلقائياً
+              </button>
+            </div>
+          ` : ''}
         </div>
 
         <div class="bg-[#111827] border border-slate-800 rounded-3xl p-5 sm:p-6">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-base font-black text-white">ترتيب التنفيذ المقترح</h3>
-            <span class="text-xs text-slate-400 font-bold">المخطط: ${totalPlanned} س / الصحي: ${healthyCap} س</span>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base font-black text-white">ترتيب التنفيذ المقترح</h3>
+              <span class="text-xs text-slate-400 font-bold">المخطط: ${totalPlanned} س / الصحي: ${healthyCap} س</span>
+            </div>
+            ${orderedTasks.length > 0 ? `
+              <button type="button" onclick="copyDailyPlanToClipboard()" class="px-3.5 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-200 font-extrabold text-xs transition flex items-center gap-1.5">
+                <span>📋</span>
+                <span>نسخ خطة اليوم</span>
+              </button>
+            ` : ''}
           </div>
 
           ${orderedTasks.length === 0 ? `
@@ -2486,6 +2623,7 @@
       const remHrs = Math.max(0.25, task.adjustedHours - (task.completedHours || 0));
       timerState.initialSeconds = Math.round(remHrs * 3600);
       timerState.remainingSeconds = timerState.initialSeconds;
+      timerState.targetEndTimeMs = null;
       saveState();
       switchWorkspaceTab(3);
     }
@@ -2498,33 +2636,66 @@
       }
     }
 
-    function startTimer() {
-      if (!timerState.taskId) return;
-      if (timerState.remainingSeconds <= 0) {
-        timerState.remainingSeconds = timerState.initialSeconds || 1800;
+    function reconcileTimerFromClock(shouldRender = true) {
+      const now = Date.now();
+
+      if (timerState.inBreak && timerState.breakRunning && timerState.breakTargetEndTimeMs) {
+        const remBreak = Math.ceil((timerState.breakTargetEndTimeMs - now) / 1000);
+        if (remBreak > 0) {
+          timerState.breakRemainingSeconds = remBreak;
+          const bDigits = document.getElementById('breakTimerDigits');
+          if (bDigits) bDigits.textContent = formatSecondsMMSS(remBreak);
+        } else {
+          timerState.breakRemainingSeconds = 0;
+          playGentleChime();
+          finishBreakAndResumeTask();
+        }
+        return;
       }
-      timerState.isRunning = true;
-      clearInterval(timerState.intervalId);
-      timerState.intervalId = setInterval(() => {
-        if (!timerState.isRunning) return;
-        if (timerState.remainingSeconds > 0) {
-          timerState.remainingSeconds -= 1;
+
+      if (timerState.isRunning && !timerState.inBreak && timerState.targetEndTimeMs) {
+        const remSec = Math.ceil((timerState.targetEndTimeMs - now) / 1000);
+        if (remSec > 0) {
+          timerState.remainingSeconds = remSec;
           const activeTask = state.tasks.find(t => t.id === timerState.taskId);
           if (activeTask && timerState.initialSeconds > 0) {
             const elapsedHrs = (timerState.initialSeconds - timerState.remainingSeconds) / 3600;
             activeTask.completedHours = Math.min(activeTask.adjustedHours, Math.round(elapsedHrs * 100) / 100);
           }
           const digits = document.getElementById('execTimerDigits');
-          if (digits) digits.textContent = formatSecondsMMSS(timerState.remainingSeconds);
+          if (digits) digits.textContent = formatSecondsMMSS(remSec);
+          if (shouldRender && state.activeTab === 3 && !digits) {
+            renderExecutionMode();
+          }
         } else {
+          timerState.remainingSeconds = 0;
+          playGentleChime();
           completeCurrentExecutionTask();
         }
+      }
+    }
+
+    function startTimer() {
+      if (!timerState.taskId) return;
+      if (timerState.remainingSeconds <= 0) {
+        timerState.remainingSeconds = timerState.initialSeconds || 1800;
+      }
+      timerState.isRunning = true;
+      timerState.targetEndTimeMs = Date.now() + (timerState.remainingSeconds * 1000);
+      persistTimerState();
+      clearInterval(timerState.intervalId);
+      timerState.intervalId = setInterval(() => {
+        reconcileTimerFromClock(true);
       }, 1000);
       renderExecutionMode();
     }
 
     function pauseTimer(shouldRender = true) {
+      if (timerState.isRunning && timerState.targetEndTimeMs) {
+        timerState.remainingSeconds = Math.max(0, Math.ceil((timerState.targetEndTimeMs - Date.now()) / 1000));
+      }
       timerState.isRunning = false;
+      timerState.targetEndTimeMs = null;
       clearInterval(timerState.intervalId);
       timerState.intervalId = null;
       saveState();
@@ -2535,8 +2706,17 @@
 
     function stopBreakInterval() {
       timerState.breakRunning = false;
+      timerState.breakTargetEndTimeMs = null;
       clearInterval(timerState.breakIntervalId);
       timerState.breakIntervalId = null;
+      persistTimerState();
+    }
+
+    function resumeBreakInterval() {
+      clearInterval(timerState.breakIntervalId);
+      timerState.breakIntervalId = setInterval(() => {
+        reconcileTimerFromClock(true);
+      }, 1000);
     }
 
     function startBreakMode() {
@@ -2544,24 +2724,23 @@
       timerState.inBreak = true;
       timerState.breakRemainingSeconds = timerState.breakInitialSeconds || 600;
       timerState.breakRunning = true;
-      clearInterval(timerState.breakIntervalId);
-      timerState.breakIntervalId = setInterval(() => {
-        if (!timerState.inBreak || !timerState.breakRunning) return;
-        if (timerState.breakRemainingSeconds > 0) {
-          timerState.breakRemainingSeconds -= 1;
-          const bDigits = document.getElementById('breakTimerDigits');
-          if (bDigits) bDigits.textContent = formatSecondsMMSS(timerState.breakRemainingSeconds);
-        } else {
-          finishBreakAndResumeTask();
-        }
-      }, 1000);
+      timerState.breakTargetEndTimeMs = Date.now() + (timerState.breakRemainingSeconds * 1000);
+      persistTimerState();
+      resumeBreakInterval();
       renderExecutionMode();
     }
 
     function adjustBreakMinutes(deltaMins) {
-      const next = Math.max(60, Math.min(3600, (timerState.breakRemainingSeconds || 600) + deltaMins * 60));
+      const currentRem = (timerState.breakRunning && timerState.breakTargetEndTimeMs)
+        ? Math.max(0, Math.ceil((timerState.breakTargetEndTimeMs - Date.now()) / 1000))
+        : (timerState.breakRemainingSeconds || 600);
+      const next = Math.max(60, Math.min(3600, currentRem + deltaMins * 60));
       timerState.breakRemainingSeconds = next;
       timerState.breakInitialSeconds = next;
+      if (timerState.breakRunning) {
+        timerState.breakTargetEndTimeMs = Date.now() + (next * 1000);
+      }
+      persistTimerState();
       const bDigits = document.getElementById('breakTimerDigits');
       if (bDigits) bDigits.textContent = formatSecondsMMSS(timerState.breakRemainingSeconds);
     }
@@ -2569,6 +2748,7 @@
     function finishBreakAndResumeTask() {
       stopBreakInterval();
       timerState.inBreak = false;
+      persistTimerState();
       renderExecutionMode();
       startTimer();
       showToast('انتهت الاستراحة — عدنا لاستكمال جلستك!', 'info');
@@ -2579,6 +2759,7 @@
       pauseTimer(false);
       stopBreakInterval();
       timerState.inBreak = false;
+      timerState.targetEndTimeMs = null;
 
       if (currentId) {
         const task = state.tasks.find(t => t.id === currentId);
@@ -2610,65 +2791,84 @@
       renderExecutionMode();
     }
 
-    // =========================================================================
-    // 9. صفحات الجداول والتراكمات الكاملة ووضع التتبع الأسبوعي (20 أسبوعاً)
-    // =========================================================================
-    function renderSlotTimeEditorBar(kind) {
-      const isSchool = kind === 'school';
-      const slotsLabels = isSchool ? SCHOOL_SLOTS : LESSON_SLOTS;
-      const timesArr = isSchool ? state.profile.schoolSlotTimes : state.profile.lessonSlotTimes;
-      const selectedIdx = isSchool ? (state.selectedSchoolSlotIdx || 0) : (state.selectedLessonSlotIdx || 0);
-      const currentSlot = timesArr[selectedIdx] || { startHour: 8, startPeriod: 'AM', endHour: 9, endPeriod: 'AM' };
-      const hoursList = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    function playGentleChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const notes = [523.25, 659.25, 783.99];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.16);
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + idx * 0.16 + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + idx * 0.16 + 0.55);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.16);
+          osc.stop(ctx.currentTime + idx * 0.16 + 0.6);
+        });
+      } catch (e) {
+        console.warn('Audio chime skipped:', e);
+      }
+    }
 
-      return `
-        <div class="mb-4 p-3.5 rounded-2xl bg-[#090d16] border border-slate-800 space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-extrabold text-slate-300">⏰ ضبط توقيت الحصة / الدرس (تبدأ من — تنتهي عند):</span>
-            <div class="flex flex-wrap gap-1.5">
-              ${slotsLabels.map((lbl, i) => `
-                <button type="button" onclick="selectSlotForTimeEdit('${kind}', ${i})"
-                  class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition ${
-                    i === selectedIdx
-                      ? (isSchool ? 'bg-blue-600 border-blue-500 text-white' : 'bg-purple-600 border-purple-500 text-white')
-                      : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
-                  }">
-                  ${lbl}
-                </button>
-              `).join('')}
-            </div>
-          </div>
+    function deferNonUrgentTasksForTomorrow() {
+      const tomorrowInfo = getTomorrowImportantSubjects(state.selectedDay);
+      const importantTomorrowSet = new Set([...tomorrowInfo.exams, ...tomorrowInfo.inst, ...tomorrowInfo.lessons]);
+      const beforeLen = state.tasks.length;
+      state.tasks = state.tasks.filter(t => {
+        if (t.done) return true;
+        const isExamUrgent = t.daysLeft !== null && t.daysLeft <= 1;
+        const isTomorrowSub = importantTomorrowSet.has(t.subject);
+        return isExamUrgent || isTomorrowSub;
+      });
+      const removedCount = beforeLen - state.tasks.length;
+      if (timerState.taskId && !state.tasks.some(t => t.id === timerState.taskId)) {
+        pauseTimer(false);
+        timerState.taskId = null;
+      }
+      evaluateWeeklyTrackingProgress();
+      saveState();
+      renderAllMainScreens();
+      renderVerdictAndSchedule();
+      showToast(`تم ترحيل ${removedCount} مهام غير عاجلة لبكرة وإبقاء الأهم فقط ✓`, 'success');
+    }
 
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            <div>
-              <label class="block text-[10px] text-slate-400 mb-1">تبدأ من الساعة</label>
-              <select onchange="updateSlotTimeField('${kind}', ${selectedIdx}, 'startHour', Number(this.value))" class="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 border border-slate-700 font-bold">
-                ${hoursList.map(h => `<option value="${h}" ${Number(currentSlot.startHour) === h ? 'selected' : ''}>${h}:00</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-[10px] text-slate-400 mb-1">فترة البداية</label>
-              <select onchange="updateSlotTimeField('${kind}', ${selectedIdx}, 'startPeriod', this.value)" class="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 border border-slate-700 font-bold">
-                <option value="AM" ${currentSlot.startPeriod === 'AM' ? 'selected' : ''}>صباحاً (AM)</option>
-                <option value="PM" ${currentSlot.startPeriod === 'PM' ? 'selected' : ''}>مساءً (PM)</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-[10px] text-slate-400 mb-1">تنتهي عند الساعة</label>
-              <select onchange="updateSlotTimeField('${kind}', ${selectedIdx}, 'endHour', Number(this.value))" class="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 border border-slate-700 font-bold">
-                ${hoursList.map(h => `<option value="${h}" ${Number(currentSlot.endHour) === h ? 'selected' : ''}>${h}:00</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-[10px] text-slate-400 mb-1">فترة النهاية</label>
-              <select onchange="updateSlotTimeField('${kind}', ${selectedIdx}, 'endPeriod', this.value)" class="w-full py-1.5 px-2.5 rounded-lg bg-slate-900 border border-slate-700 font-bold">
-                <option value="AM" ${currentSlot.endPeriod === 'AM' ? 'selected' : ''}>صباحاً (AM)</option>
-                <option value="PM" ${currentSlot.endPeriod === 'PM' ? 'selected' : ''}>مساءً (PM)</option>
-              </select>
-            </div>
-          </div>
-        </div>
-      `;
+    function copyDailyPlanToClipboard() {
+      const orderedTasks = [...state.tasks].sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        const aEx = a.daysLeft !== null ? a.daysLeft : 99;
+        const bEx = b.daysLeft !== null ? b.daysLeft : 99;
+        return aEx - bEx;
+      });
+      const lines = [
+        `∞ Loop — خطة مذاكرة ${state.profile.name} (${state.selectedDay})`,
+        `صافي الوقت المتاح: ${getNetFreeHours()} ساعة`,
+        '------------------------'
+      ];
+      orderedTasks.forEach((t, idx) => {
+        const statusIcon = t.done ? '✅' : '⏳';
+        const detailPart = t.detail ? ` — ${t.detail}` : '';
+        lines.push(`${idx + 1}. ${statusIcon} ${t.subject} (${t.type})${detailPart} [${t.adjustedHours} س]`);
+      });
+      const textToCopy = lines.join('\n');
+
+      const ta = document.createElement('textarea');
+      ta.value = textToCopy;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('تم نسخ خطة اليوم إلى الحافظة 📋', 'success');
+      } catch (e) {
+        showToast('تعذر النسخ التلقائي من المتصفح.', 'warning');
+      }
+      document.body.removeChild(ta);
     }
 
     function selectSlotForTimeEdit(kind, idx) {
@@ -2687,6 +2887,65 @@
       syncSelectedDayHours(false);
       saveState();
       renderSchedulesFullPage();
+    }
+
+    function renderSlotTimeEditorBar(kind) {
+      const isSchool = kind === 'school';
+      const slotsLabels = isSchool ? SCHOOL_SLOTS : LESSON_SLOTS;
+      const timesArr = isSchool ? state.profile.schoolSlotTimes : state.profile.lessonSlotTimes;
+      const selectedIdx = isSchool
+        ? Math.min(4, Math.max(0, Number(state.selectedSchoolSlotIdx) || 0))
+        : Math.min(4, Math.max(0, Number(state.selectedLessonSlotIdx) || 0));
+      const slotObj = timesArr[selectedIdx] || { startHour: 8, startPeriod: 'AM', endHour: 9, endPeriod: 'AM' };
+      const hoursList = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+      const accentBorder = isSchool ? 'border-blue-500/30' : 'border-purple-500/30';
+      const accentText = isSchool ? 'text-blue-300' : 'text-purple-300';
+
+      return `
+        <div class="mb-4 p-3.5 rounded-2xl bg-[#090d16] border ${accentBorder} space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-extrabold ${accentText}">⏰ تعديل توقيت البداية والنهاية:</span>
+            <span class="text-[11px] font-bold text-slate-400">المدة المحسوبة: ${slotTo24HourRange(slotObj).duration} ساعة</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">${isSchool ? 'اختر الحصة / الفترة' : 'اختر الدرس'}</label>
+              <select onchange="selectSlotForTimeEdit('${kind}', Number(this.value))" class="w-full py-2 px-3 rounded-xl bg-slate-900 border border-slate-700 text-xs font-extrabold text-white">
+                ${slotsLabels.map((lbl, idx) => `
+                  <option value="${idx}" ${idx === selectedIdx ? 'selected' : ''}>${escapeHtml(lbl)} (${formatSlotTimeLabel(timesArr[idx])})</option>
+                `).join('')}
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">تبدأ من</label>
+              <div class="flex items-center gap-1.5">
+                <select onchange="updateSlotTimeField('${kind}', ${selectedIdx}, 'startHour', Number(this.value))" class="flex-1 py-2 px-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-extrabold text-white">
+                  ${hoursList.map(h => `<option value="${h}" ${Number(slotObj.startHour) === h ? 'selected' : ''}>${h}</option>`).join('')}
+                </select>
+                <select onchange="updateSlotTimeField('${kind}', ${selectedIdx}, 'startPeriod', this.value)" class="w-20 py-2 px-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-extrabold text-white">
+                  <option value="AM" ${slotObj.startPeriod === 'AM' ? 'selected' : ''}>ص (AM)</option>
+                  <option value="PM" ${slotObj.startPeriod === 'PM' ? 'selected' : ''}>م (PM)</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">تنتهي عند</label>
+              <div class="flex items-center gap-1.5">
+                <select onchange="updateSlotTimeField('${kind}', ${selectedIdx}, 'endHour', Number(this.value))" class="flex-1 py-2 px-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-extrabold text-white">
+                  ${hoursList.map(h => `<option value="${h}" ${Number(slotObj.endHour) === h ? 'selected' : ''}>${h}</option>`).join('')}
+                </select>
+                <select onchange="updateSlotTimeField('${kind}', ${selectedIdx}, 'endPeriod', this.value)" class="w-20 py-2 px-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-extrabold text-white">
+                  <option value="AM" ${slotObj.endPeriod === 'AM' ? 'selected' : ''}>ص (AM)</option>
+                  <option value="PM" ${slotObj.endPeriod === 'PM' ? 'selected' : ''}>م (PM)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     function buildSubjectOptionsHtml(selectedVal) {
@@ -3244,6 +3503,7 @@
           : 'غير محدد';
         const paceLabel = PACE_CONFIG[u.pace]?.label || u.pace || 'متوسط';
         const modeLabel = u.institutionType === 'university' ? 'جامعة' : 'مدرسة';
+        const docKey = u.id || u.uid || '';
 
         return `
           <div class="p-3.5 rounded-2xl bg-[#111827] border ${u.isOnline ? 'border-emerald-500/40' : 'border-slate-800'} space-y-2">
@@ -3252,15 +3512,18 @@
                 <span class="w-2.5 h-2.5 rounded-full shrink-0 ${u.isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'}"></span>
                 <span class="text-sm font-black text-white truncate">${escapeHtml(u.name || 'مستخدم جديد')}</span>
               </div>
-              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md ${u.isOnline ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
-                ${u.isOnline ? 'متصل الآن' : `آخر ظهور ${lastSeenLabel}`}
-              </span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md ${u.isOnline ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
+                  ${u.isOnline ? 'متصل الآن' : `آخر ظهور ${lastSeenLabel}`}
+                </span>
+                ${docKey ? `<button type="button" onclick="window.deleteCloudUserRecord && window.deleteCloudUserRecord('${escapeHtml(docKey)}')" title="حذف السجل" class="px-2 py-0.5 rounded-md bg-rose-950/60 hover:bg-rose-600 text-rose-300 hover:text-white text-[10px] font-extrabold border border-rose-500/30 transition">🗑️ حذف</button>` : ''}
+              </div>
             </div>
 
             <div class="flex flex-wrap gap-1.5 text-[10px] font-bold">
               <span class="px-2 py-0.5 rounded bg-blue-500/15 text-blue-300">${modeLabel}</span>
               <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">${escapeHtml(paceLabel)}</span>
-              <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">مهام اليوم: ${Number(u.tasksCount) || 0}</span>
+              <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">المهام: ${Number(u.doneTasksCount) || 0}/${Number(u.tasksCount) || 0}</span>
             </div>
 
             <p class="text-[11px] text-slate-400 leading-relaxed">المواد: ${escapeHtml(subsText)}</p>
@@ -3319,6 +3582,16 @@
     // =========================================================================
     // 11. التشغيل الأولي عند فتح الصفحة
     // =========================================================================
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        reconcileTimerFromClock(true);
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      reconcileTimerFromClock(true);
+    });
+
     window.addEventListener('DOMContentLoaded', () => {
       document.title = `${SITE_NAME} — مساعد المذاكرة الذكي`;
       const brandTextEl = document.getElementById('brandNameText');
@@ -3328,6 +3601,7 @@
 
       startLiveClockBadge();
       loadState();
+      restoreTimerState();
       if (state.onboardingComplete && state.profile.name && state.profile.subjects.length > 0) {
         cleanupExpiredWeeklyExams();
         showWorkspaceView();
@@ -3346,7 +3620,7 @@
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
     import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-    import { getFirestore, doc, setDoc, collection, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+    import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     const firebaseConfig = {
       apiKey: 'AIzaSyCfF1Tq5NhwrYwgoQk-pxSIk4wIXVSvPs0',
@@ -3431,6 +3705,17 @@
     window.refreshAdminUsersView = () => {
       renderAdminUsersList(latestCloudUsers);
       writeUserPresenceDoc();
+    };
+
+    window.deleteCloudUserRecord = async docId => {
+      if (!cloudReady || !db || !docId) return;
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'loop_users', docId));
+        showToast('تم حذف سجل المستخدم من لوحة الأدمن.', 'info');
+      } catch (err) {
+        console.warn('Delete user record warning:', err);
+        showToast('تعذر حذف السجل حالياً.', 'warning');
+      }
     };
 
     try {
